@@ -1,0 +1,18 @@
+# Parámetros PROVISIONALES de diseño (no validados experimentalmente).
+version: "0.1-diseno"
+weights:
+  severity: 0.30
+  criticality: 0.25
+  exposure: 0.15
+  frequency: 0.10
+  exploitability: 0.20
+thresholds: [0.25, 0.50, 0.75]      # límites inferiores inclusivos
+min_available_weight: 0.50
+frequency:
+  window_minutes: 15
+  saturation_k: 10
+exposure_scale:
+  Aislada: 0.00
+  Interna: 0.25
+  Perimetral: 0.75
+  Publica: 1.00

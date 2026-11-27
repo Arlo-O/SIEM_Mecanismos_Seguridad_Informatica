@@ -1,0 +1,4 @@
+asset_id,wazuh_agent_id,hostname,ip_address,operating_system,role,criticality,criticality_note,exposure
+A-01,002,srv-lab,127.0.0.1,Ubuntu Server 22.04,Servidor de laboratorio,4,Aloja los servicios y datos principales del laboratorio,Interna
+A-02,001,ws-01,127.0.0.1,Windows 11,Estación de trabajo,3,Equipo de usuario sin datos sensibles,Interna
+A-03,000,PCArlo,127.0.0.1,Ubuntu Server 24.04,Servidor Wazuh,5,Concentra y almacena todas las alertas y evidencias del laboratorio,Interna

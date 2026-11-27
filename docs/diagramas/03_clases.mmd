@@ -1,0 +1,75 @@
+classDiagram
+    class WazuhServerClient {
+        +authenticate()
+        +fetchAgents()
+        +fetchScaChecks()
+    }
+    class WazuhIndexerClient {
+        +fetchAlerts(since)
+        +fetchVulnerabilities(since)
+    }
+    class Normalizer {
+        +normalize(raw)
+        +validate(finding)
+        +deduplicate(findings)
+    }
+    class AssetInventory {
+        +getAsset(agent_id)
+        +validateAsset(asset)
+    }
+    class FeatureExtractor {
+        +extractFeatures(finding, asset)
+    }
+    class ScoringEngine {
+        +computeScore(type, factors)
+        +classify(score)
+    }
+    class ClassifierModel {
+        +train(X, y)
+        +predict(X)
+    }
+    class RecommendationEngine {
+        +recommend(finding, evaluation)
+    }
+    class ReportGenerator {
+        +generatePeriodicReport(period)
+    }
+    class AnalystReview {
+        +record(finding_id, status, comment)
+    }
+    class Finding {
+        +finding_id
+        +source
+        +finding_type
+        +category
+        +timestamp
+        +asset_id
+        +native_severity
+    }
+    class Asset {
+        +asset_id
+        +hostname
+        +criticality
+        +exposure
+    }
+    class Evaluation {
+        +risk_score
+        +priority
+        +factor_values
+        +recommendation
+        +analyst_status
+    }
+    WazuhServerClient --> Normalizer : registros crudos
+    WazuhIndexerClient --> Normalizer : registros crudos
+    Normalizer --> Finding : construye
+    Finding --> AssetInventory : consulta
+    AssetInventory --> Asset : devuelve
+    Finding --> FeatureExtractor
+    Asset --> FeatureExtractor
+    FeatureExtractor --> ScoringEngine : factores
+    FeatureExtractor --> ClassifierModel : factores (extensión)
+    ScoringEngine --> Evaluation : produce
+    ClassifierModel --> Evaluation : alternativa experimental
+    Evaluation --> RecommendationEngine
+    RecommendationEngine --> ReportGenerator
+    AnalystReview --> Evaluation : actualiza estado

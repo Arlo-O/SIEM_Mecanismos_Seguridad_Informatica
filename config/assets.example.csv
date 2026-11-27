@@ -1,0 +1,4 @@
+asset_id,wazuh_agent_id,hostname,ip_address,operating_system,role,criticality,criticality_note,exposure
+A-01,001,srv-lab,10.0.0.10,Ubuntu Server,Servidor de laboratorio,5,Aloja los servicios y datos principales del laboratorio,Interna
+A-02,002,ws-01,10.0.0.21,Windows 10,Estación de trabajo,2,Equipo de usuario sin datos sensibles,Interna
+A-03,,fw-lab,10.0.0.1,Linux (firewall),Firewall de laboratorio,4,Controla el tráfico del segmento; su compromiso expone la LAN,Perimetral

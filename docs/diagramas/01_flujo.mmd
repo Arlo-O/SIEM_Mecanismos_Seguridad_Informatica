@@ -1,0 +1,13 @@
+flowchart TD
+    A[Fuentes de seguridad en la LAN] --> B[Wazuh]
+    B --> C[Consulta de alertas y hallazgos]
+    C --> D[Normalización]
+    D --> E[Asociación con el inventario]
+    E --> F[Extracción de características]
+    F --> G[Motor de scoring]
+    G --> H[Clasificación por prioridad]
+    H --> I[Recomendaciones de respuesta]
+    H --> J[Reporte de vulnerabilidades y SCA]
+    I --> K[Revisión humana]
+    J --> K
+    K --> L[Registro de decisiones y resultados]

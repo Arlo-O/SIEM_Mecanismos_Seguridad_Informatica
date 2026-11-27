@@ -1,0 +1,21 @@
+sequenceDiagram
+    actor Analista
+    participant Agente
+    participant SAPI as API del servidor Wazuh (55000)
+    participant IDX as API del indexador (9200)
+    participant Inv as Inventario (assets.csv)
+    participant Motor as ScoringEngine
+    participant Rep as Recomendaciones y reportes
+
+    Agente->>SAPI: Autenticar (JWT) y consultar SCA / agentes
+    SAPI-->>Agente: Checks SCA, estado de agentes
+    Agente->>IDX: Consultar wazuh-alerts-* y wazuh-states-vulnerabilities-*
+    IDX-->>Agente: Alertas y vulnerabilidades desde el último cursor
+    Agente->>Agente: Normalizar, validar y deduplicar
+    Agente->>Inv: Consultar activo por agent_id
+    Inv-->>Agente: Criticidad y exposición (o activo desconocido)
+    Agente->>Motor: Factores normalizados
+    Motor-->>Agente: Puntaje, prioridad, pesos usados y banderas
+    Agente->>Rep: Recomendación y entrada de reporte
+    Rep-->>Analista: Hallazgos priorizados
+    Analista->>Agente: Aceptar o rechazar, con comentario

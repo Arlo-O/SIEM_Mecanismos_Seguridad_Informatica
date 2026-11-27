@@ -1,0 +1,23 @@
+digraph C {
+  rankdir=TB; nodesep=0.35; ranksep=0.45; dpi=200;
+  node [shape=record, style=filled, fillcolor="#EAF1FB", color="#2F5597", fontname="Helvetica", fontsize=9];
+  edge [color="#2F5597", fontname="Helvetica", fontsize=8, arrowsize=0.7];
+  WSC [label="{WazuhServerClient|+ authenticate()\l+ fetchAgents()\l+ fetchScaChecks()\l}"];
+  WIC [label="{WazuhIndexerClient|+ fetchAlerts(since)\l+ fetchVulnerabilities(since)\l}"];
+  NOR [label="{Normalizer|+ normalize(raw)\l+ validate(finding)\l+ deduplicate(list)\l}"];
+  FIN [label="{Finding|finding_id, source, finding_type\lcategory, timestamp, asset_id\lnative_severity, rule_id\lmitre_technique, cve_id, cvss_score\l}", fillcolor="#FFF2CC", color="#BF9000"];
+  AST [label="{Asset|asset_id, hostname, role\lcriticality, exposure\l}", fillcolor="#FFF2CC", color="#BF9000"];
+  INV [label="{AssetInventory|+ getAsset(agent_id)\l+ validateAsset(asset)\l}"];
+  FEX [label="{FeatureExtractor|+ extractFeatures(finding, asset)\l}"];
+  SCO [label="{ScoringEngine|+ computeScore(type, factors)\l+ classify(score)\l}"];
+  CLF [label="{ClassifierModel (extensión)|+ train(X, y)\l+ predict(X)\l}", style="filled,dashed"];
+  EVA [label="{Evaluation|risk_score, priority\lfactor_values, recommendation\lanalyst_status, analyst_comment\l}", fillcolor="#FFF2CC", color="#BF9000"];
+  REC [label="{RecommendationEngine|+ recommend(finding, evaluation)\l}"];
+  REP [label="{ReportGenerator|+ generatePeriodicReport(period)\l}"];
+  REV [label="{AnalystReview|+ record(finding_id, status, comment)\l}"];
+  WSC->NOR [label="registros SCA"]; WIC->NOR [label="alertas y\lvulnerabilidades"];
+  NOR->FIN [label="construye"]; FIN->INV [label="consulta"]; INV->AST [label="devuelve"];
+  FIN->FEX; AST->FEX; FEX->SCO [label="factores"]; FEX->CLF [style=dashed, label="factores"];
+  SCO->EVA [label="produce"]; CLF->EVA [style=dashed, label="alternativa"];
+  EVA->REC; REC->REP; REV->EVA [label="actualiza"];
+}

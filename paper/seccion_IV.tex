@@ -1,0 +1,226 @@
+
+% ============================================================================
+% SECCIÓN IV — DISEÑO DE LA SOLUCIÓN E IMPLEMENTACIÓN PRELIMINAR
+% Requiere: amsmath, graphicx, booktabs, babel[spanish]. Estilo IEEEtran.
+% Las claves \cite{...} deben coincidir con las de su archivo .tex/.bib:
+%   ban2023=[1], gonzalez2021=[2], pinto2023=[3], tendikov2024=[4],
+%   zeng2022=[5], ismail2025=[6]; nuevas en referencias_nuevas.tex.
+% Figuras: 04_arquitectura.pdf, 01_flujo.pdf, 03_clases.pdf y
+% 02_secuencia.pdf deben estar disponibles junto al documento principal.
+%
+% Estado: laboratorio Wazuh y conectores implementados y verificados.
+% El agente de priorización no cuenta todavía con integración integral
+% ni evaluación experimental.
+% ============================================================================
+
+\section{Diseño de la solución e implementación preliminar}
+\label{sec:diseno}
+
+Esta sección presenta la arquitectura propuesta y los avances de implementación y verificación del prototipo. A diferencia del diseño inicial, se dispone de un laboratorio virtualizado operativo con Wazuh, tres agentes supervisados y conectores funcionales para consultar la API del servidor y el indexador. También se cuenta con un prototipo independiente del motor de puntuación y pruebas unitarias para sus componentes.
+
+Sin embargo, la solución completa aún se encuentra en desarrollo. La normalización integral de los hallazgos, el enriquecimiento automatizado con el inventario, la integración del motor de priorización con los datos reales, la generación de recomendaciones y reportes, y la evaluación experimental permanecen pendientes. Por tanto, los pesos, escalas y umbrales presentados en esta sección corresponden a parámetros iniciales de diseño y no a valores validados experimentalmente.
+
+\subsection{Arquitectura general}
+\label{ssec:arq}
+
+La solución se organiza en cinco capas (Fig.~\ref{fig:arq}): (1) laboratorio LAN virtualizado con servidores y estaciones de trabajo; (2) Wazuh, que recolecta y analiza los eventos, aplica sus reglas y ejecuta los módulos de Vulnerability Detection y Security Configuration Assessment (SCA); (3) interfaces de consulta, que distinguen la API del servidor y la API del indexador; (4) el agente de priorización, encargado de ingerir, normalizar, enriquecer con el contexto del activo, puntuar y clasificar los hallazgos; y (5) las salidas, que contemplan recomendaciones para revisión humana y reportes por activo.
+
+La detección sigue siendo responsabilidad de Wazuh; el agente añade una decisión adicional de prioridad. Esta separación permite comparar ambos enfoques sobre los mismos registros y evita atribuir al agente capacidades de detección que no tiene.
+
+En la implementación actual se encuentran operativos el laboratorio, la consulta de agentes y controles SCA mediante la API del servidor, y la recuperación de alertas y documentos de vulnerabilidades mediante Wazuh Indexer. También se implementaron clientes independientes para ambas interfaces. El flujo completo del agente —recuperación, normalización, enriquecimiento, cálculo de riesgo, clasificación, recomendación y registro— corresponde todavía al diseño objetivo (Fig.~\ref{fig:flujo}).
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.92\textwidth]{04_arquitectura.pdf}
+  \caption{Arquitectura de la solución. Wazuh detecta; el agente propuesto prioriza y genera salidas bajo supervisión humana.}
+  \label{fig:arq}
+\end{figure*}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.62\columnwidth]{01_flujo.pdf}
+  \caption{Flujo de procesamiento propuesto, desde la recuperación de las fuentes hasta el registro de decisiones.}
+  \label{fig:flujo}
+\end{figure}
+
+\subsection{Fuentes de datos, ingesta y normalización}
+\label{ssec:ingesta}
+
+La Tabla~\ref{tab:fuentes} resume las fuentes y sus interfaces de consulta. Las alertas y los documentos de vulnerabilidades se recuperan mediante Wazuh Indexer, a partir de los índices \texttt{wazuh-alerts-*} y \texttt{wazuh-states-vulnerabilities-*} \cite{wazuh_idx}. Los resultados de SCA y el estado de los agentes se consultan mediante la API del servidor, que utiliza autenticación con token JWT \cite{wazuh_api}.
+
+\begin{table}[t]
+\caption{Fuentes de datos e interfaces de consulta}
+\label{tab:fuentes}
+\centering\small
+\begin{tabular}{@{}p{2.1cm}p{1.9cm}p{3.4cm}@{}}
+\toprule
+Fuente & Interfaz & Recurso \\
+\midrule
+Alertas & Indexador & \texttt{wazuh-alerts-*} \\
+Vulnera-\newline bilidades & Indexador & \texttt{wazuh-states-\allowbreak vulnerabilities-*} \\
+SCA & API del servidor & \texttt{/sca/\{agent\_id\}} y \texttt{/checks/\{policy\_id\}} \\
+Agentes & API del servidor & \texttt{/agents} \\
+Inventario & Archivo local & \texttt{assets.csv} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Se implementaron dos componentes independientes: \texttt{WazuhAPIClient}, encargado de la autenticación y consulta de agentes y controles SCA, y \texttt{WazuhIndexerClient}, responsable de recuperar alertas y documentos de vulnerabilidades. La separación permite gestionar de manera independiente los mecanismos de autenticación, las consultas y la estructura de las respuestas.
+
+Para la recuperación de documentos del indexador se implementó paginación mediante Point in Time (PIT) y \textit{search\_after}, con ordenamientos específicos para alertas y vulnerabilidades. Esta estrategia permite recorrer los resultados por páginas y conservar cursores entre consultas. En pruebas preliminares de paginación se verificaron dos páginas de tres documentos por cada índice, con seis identificadores distintos y sin duplicados en las muestras examinadas.
+
+Como prueba de integración del cliente se recuperaron 1.771 documentos del índice de alertas y 1.090 documentos del índice de vulnerabilidades. En cada conjunto, los identificadores de documento recuperados fueron únicos dentro de la ejecución. Estos conteos representan documentos consultados y no deben interpretarse directamente como incidentes independientes, vulnerabilidades únicas o vulnerabilidades activas.
+
+La implementación conserva campos relevantes para el procesamiento posterior, entre ellos la marca temporal, el identificador del agente, la regla y su nivel en las alertas, así como el identificador CVE, el paquete, la severidad y la puntuación CVSS en los documentos de vulnerabilidades. La normalización común de estos campos y su transformación en hallazgos homogéneos forman parte del desarrollo pendiente.
+
+El proceso previsto gestionará respuestas vacías, errores de autenticación, interrupciones y campos incompletos. Los registros inválidos deberán rechazarse con su motivo sin descartar el lote completo. Los hallazgos conservarán una referencia al registro original para garantizar su trazabilidad. La identificación estable de alertas y la combinación agente--CVE--paquete para vulnerabilidades se utilizarán como criterios de control de duplicados, sin asumir que la unicidad del identificador documental equivale a deduplicación semántica.
+
+\subsection{Entorno de laboratorio e inventario}
+\label{ssec:lab}
+
+El laboratorio se desplegó mediante WSL2 sobre Ubuntu 24.04, con Wazuh Manager versión 4.14.11. Se configuraron tres agentes supervisados: el agente local del administrador, identificado como \texttt{000}, un equipo Windows 11 identificado como \texttt{001} y un servidor Ubuntu 22.04 identificado como \texttt{002}. La consulta a la API permitió verificar la disponibilidad de los tres agentes.
+
+El inventario local se mantiene en \texttt{config/assets.csv} y relaciona cada identificador de activo con su agente de Wazuh, nombre de equipo, sistema operativo, función, criticidad y exposición. La criticidad se define en una escala de 1 a 5. Para el laboratorio se asignaron los siguientes valores:
+
+\begin{itemize}
+  \item \texttt{A-01}: servidor Ubuntu 22.04, asociado al agente \texttt{002}, con criticidad 4.
+  \item \texttt{A-02}: estación de trabajo Windows 11, asociada al agente \texttt{001}, con criticidad 3.
+  \item \texttt{A-03}: servidor Wazuh Ubuntu 24.04, asociado al agente \texttt{000}, con criticidad 5.
+\end{itemize}
+
+El módulo SCA también fue consultado para los tres agentes. Se identificaron políticas de evaluación CIS correspondientes a Ubuntu 24.04, Windows 11 Enterprise y Ubuntu 22.04, con 279, 482 y 207 controles, respectivamente. Estos valores representan el total de controles de las políticas consultadas y no el número de incumplimientos.
+
+La integración automatizada del inventario con los hallazgos todavía está pendiente. Por tanto, los valores de criticidad y exposición se encuentran definidos en el archivo de configuración, pero aún no se incorporan automáticamente al cálculo de riesgo sobre todos los registros recuperados.
+
+\subsection{Modelo de datos y taxonomía}
+\label{ssec:datos}
+
+El modelo objetivo tiene tres entidades: \emph{activo}, \emph{hallazgo} y \emph{evaluación}. El activo contiene identificador, nombre, función, criticidad de 1 a 5 y exposición, y se obtiene del inventario del laboratorio. El hallazgo representa una alerta, una vulnerabilidad o un fallo SCA, con campos comunes (identificador, fuente, tipo, categoría, marca temporal, activo y severidad original) y campos específicos de cada tipo (regla y técnica MITRE ATT\&CK \cite{mitre_attack} en alertas; CVE y puntuación CVSS \cite{first_cvss} en vulnerabilidades). La evaluación almacena el puntaje, la prioridad, los factores, los pesos utilizados, la recomendación y la revisión del analista, separada del hallazgo original.
+
+La taxonomía conserva las seis categorías del anteproyecto: red y tráfico, autenticación, integridad de archivos, malware y comportamiento anómalo, vulnerabilidades, y configuración y cumplimiento. Las vulnerabilidades y los fallos SCA se asignan directamente a su categoría; las alertas se clasificarán mediante reglas explícitas sobre los grupos de la regla. Si no hay evidencia suficiente, el hallazgo quedará como no clasificado en lugar de inferirse.
+
+Este modelo constituye el contrato lógico de la solución. La recuperación de datos desde Wazuh está implementada, pero la normalización integral y la asignación automatizada de categorías todavía no se han completado.
+
+\subsection{Motor de priorización}
+\label{ssec:scoring}
+
+Para cada hallazgo $i$ se construye un vector de factores normalizados $x_{ij}\in[0,1]$, con $j=1,\dots,5$: severidad base, criticidad del activo, exposición, frecuencia y explotabilidad conocida (Tabla~\ref{tab:factores}). Sea $A_i$ el conjunto de factores aplicables al tipo de hallazgo y disponibles en sus datos. El puntaje normalizado es
+
+\begin{equation}
+S_i=\frac{\sum_{j\in A_i} w_j\,x_{ij}}{\sum_{j\in A_i} w_j},\qquad w_j\ge 0,\quad \sum_{j=1}^{5} w_j=1,
+\label{eq:score}
+\end{equation}
+
+y su equivalente porcentual es
+
+\begin{equation}
+R_i=100\,S_i .
+\label{eq:pct}
+\end{equation}
+
+Si los cinco factores están disponibles, el denominador de (\ref{eq:score}) vale 1 y $S_i$ es la suma ponderada simple.
+
+\begin{table}[t]
+\caption{Factores, normalización y pesos iniciales (provisionales)}
+\label{tab:factores}
+\centering\small
+\begin{tabular}{@{}p{1.9cm}p{4.3cm}c@{}}
+\toprule
+Factor & Normalización & $w_j$ \\
+\midrule
+Severidad & \texttt{rule.level}/15 en alertas; CVSS/10 en vulnerabilidades; tabla configurable en SCA & 0,30 \\
+Criticidad & Valor del inventario (1--5) dividido entre 5 & 0,25 \\
+Exposición & Escala documentada: aislada 0, interna 0,25, perimetral 0,75, pública 1 & 0,15 \\
+Frecuencia & $\min(n/k,1)$; $n$ eventos comparables en una ventana de 15 min; $k=10$ & 0,10 \\
+Explota-\newline bilidad & 1 si hay exploit público documentado; 0 si se comprobó que no hay evidencia; sin dato si no se pudo comprobar & 0,20 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textit{Aplicabilidad y datos ausentes.} La frecuencia se aplica solo a alertas y la explotabilidad solo a vulnerabilidades; los fallos SCA usan los tres primeros factores. Un factor ausente se excluye y los pesos se renormalizan como en (\ref{eq:score}); nunca se sustituye por cero, porque la falta de información no equivale a la falta de riesgo. Sin severidad base no se calcula puntaje, y si los factores disponibles suman menos de 0,50 de peso el hallazgo no recibe prioridad y pasa a revisión manual (por ejemplo, una alerta de un activo no inventariado). Esta renormalización equivale a suponer que el factor ausente valdría el promedio ponderado de los demás, por lo que cada puntaje conserva las banderas de datos incompletos.
+
+\textit{Clasificación.} El puntaje, redondeado a seis decimales, se asigna a una de cuatro prioridades con límites inferiores inclusivos (Tabla~\ref{tab:umbrales}); un puntaje de 0,50 corresponde a <<Atender pronto>>.
+
+\begin{table}[t]
+\caption{Umbrales de prioridad}
+\label{tab:umbrales}
+\centering\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Prioridad & $S_i$ & $R_i$ \\
+\midrule
+Informativo & $[0;\,0{,}25)$ & $[0;\,25)$ \\
+Revisar & $[0{,}25;\,0{,}50)$ & $[25;\,50)$ \\
+Atender pronto & $[0{,}50;\,0{,}75)$ & $[50;\,75)$ \\
+Atender inmediatamente & $[0{,}75;\,1]$ & $[75;\,100]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textit{Ejemplo de cálculo.} Una vulnerabilidad con CVSS 9,8 y exploit público conocido, en un activo de criticidad 5 y exposición interna (0,25), tiene $x=(0{,}98;\,1;\,0{,}25;\,\text{n/a};\,1)$. Con $A_i=\{1,2,3,5\}$ y peso disponible 0,90, $S_i=(0{,}294+0{,}25+0{,}0375+0{,}20)/0{,}90\approx 0{,}868$, es decir, <<Atender inmediatamente>>. Si la explotabilidad fuera desconocida, $A_i=\{1,2,3\}$ y se renormalizaría con peso disponible 0,70.
+
+Los pesos son una configuración inicial de diseño. El prototipo del cálculo del puntaje se encuentra implementado de forma independiente y dispone de pruebas unitarias para verificar la normalización, el tratamiento de datos ausentes y los rangos de los resultados. No obstante, todavía no se ha conectado el motor con el flujo de datos reales de Wazuh. Cuando exista un conjunto de prueba adecuado se evaluará la estabilidad de la clasificación al variar los pesos y se registrarán los pesos, umbrales y versión de configuración en cada evaluación para garantizar la reproducibilidad.
+
+\subsection{Clasificación supervisada complementaria}
+\label{ssec:rf}
+
+Como extensión exploratoria se contempla un clasificador Random Forest que, a partir de los mismos factores, predice la clase de prioridad:
+
+\begin{equation}
+\hat{y}_i=\operatorname{RandomForest}(x_i).
+\label{eq:rf}
+\end{equation}
+
+Este componente requiere etiquetas obtenidas con una pauta escrita antes de calcular los puntajes y revisadas por una segunda persona en una muestra; con etiquetas derivadas del propio scoring se mediría solo la capacidad de reproducir esa regla. La división entre entrenamiento y prueba, la selección de características y los parámetros se registrarán. Si no se consigue un conjunto etiquetado suficiente, este componente se presentará como exploratorio y no como resultado validado. El conjunto CICIDS2017, si se usa, solo servirá para experimentos de clasificación de tráfico: contiene flujos de red y no equivale a las alertas, vulnerabilidades ni resultados SCA del laboratorio.
+
+\subsection{Diseño modular, recomendaciones y reportes}
+\label{ssec:modulos}
+
+El agente se descompone en módulos con una responsabilidad cada uno (Fig.~\ref{fig:clases}): dos clientes (servidor e indexador), \texttt{Normalizer}, \texttt{AssetInventory}, \texttt{FeatureExtractor}, \texttt{ScoringEngine}, \texttt{ClassifierModel} (extensión), \texttt{RecommendationEngine}, \texttt{ReportGenerator} y \texttt{AnalystReview}. Los clientes de consulta se encuentran implementados y cuentan con pruebas; los demás módulos representan la arquitectura objetivo y se incorporarán progresivamente. La Fig.~\ref{fig:sec} muestra el flujo previsto de un hallazgo desde la consulta hasta la revisión del analista.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.88\columnwidth]{03_clases.pdf}
+  \caption{Diagrama de clases del diseño modular propuesto.}
+  \label{fig:clases}
+\end{figure}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.85\textwidth]{02_secuencia.pdf}
+  \caption{Secuencia prevista de la consulta y priorización de un hallazgo.}
+  \label{fig:sec}
+\end{figure*}
+
+El agente tendrá dos salidas. Las recomendaciones de respuesta se obtendrán de un catálogo indexado por categoría y prioridad. Los reportes periódicos de vulnerabilidades y configuración se agruparán por activo e incluirán, cuando existan, el CVE, la puntuación CVSS, el puntaje contextual, la prioridad, la evidencia y una recomendación de remediación; los casos con datos incompletos se marcarán explícitamente. El reporte describirá una ventana de exposición, no un ataque en curso. Estas funcionalidades todavía no se encuentran implementadas.
+
+\subsection{Seguridad, trazabilidad y supervisión humana}
+\label{ssec:seg}
+
+Las credenciales se mantienen fuera del código fuente mediante variables de entorno y el archivo local \texttt{.env}, excluido del control de versiones. Los clientes utilizan conexiones HTTPS con verificación de certificados TLS y las rutas de los certificados de confianza se configuran externamente. La API del servidor utiliza autenticación mediante token JWT y el indexador autenticación HTTP Basic. Se verificó la autenticación y la consulta satisfactoria de los endpoints utilizados; sin embargo, todavía no se ha documentado una auditoría completa de permisos que permita afirmar que las cuentas de servicio poseen exclusivamente privilegios de lectura.
+
+El diseño contempla registrar consultas, errores, identificadores procesados y parámetros de priorización, sin almacenar credenciales ni datos sensibles innecesarios. En particular, el campo \texttt{full\_log} de las alertas puede contener información sensible y no debe incorporarse indiscriminadamente a registros o salidas del agente.
+
+El agente propuesto presentará prioridades y recomendaciones para que el analista las acepte, rechace o ajuste y deje constancia de su decisión. En el alcance inicial no se ejecutarán acciones automáticas sobre los equipos, y las pruebas de eventos se limitarán a la infraestructura de laboratorio autorizada.
+
+\subsection{Verificación del prototipo y resultados preliminares}
+\label{ssec:verificacion}
+
+La verificación se realizó en dos niveles. Primero, se ejecutaron pruebas unitarias sobre los componentes de priorización y los clientes de consulta. La suite contiene 32 pruebas: 16 correspondientes al motor de puntuación, 7 al cliente de la API de Wazuh y 9 al cliente de Wazuh Indexer. Todas finalizaron satisfactoriamente en la ejecución reportada.
+
+Segundo, se realizaron pruebas de integración contra el laboratorio desplegado. Se verificó la autenticación de la API del servidor y del indexador, la consulta de los tres agentes, la disponibilidad de las políticas SCA y la recuperación de documentos de ambos índices. En la prueba de recuperación completa se obtuvieron 1.771 documentos de alertas y 1.090 documentos de vulnerabilidades, con identificadores documentales únicos dentro de cada conjunto recuperado.
+
+Adicionalmente, la paginación PIT con \textit{search\_after} se verificó con muestras de dos páginas de tres documentos por índice, sin identificadores repetidos en esas muestras y con cierre satisfactorio de las sesiones PIT. Esta prueba preliminar permite validar el mecanismo de paginación, aunque no constituye por sí sola una evaluación de rendimiento o de consistencia bajo cargas concurrentes.
+
+Los resultados anteriores demuestran el funcionamiento de la infraestructura de laboratorio y de los conectores implementados. No demuestran todavía la efectividad del modelo de priorización, la calidad de sus recomendaciones ni una reducción del tiempo de triage, puesto que el procesamiento integral de los registros reales mediante el motor de puntuación y la evaluación con etiquetas de referencia aún están pendientes.
+
+\subsection{Procedimiento de implementación y evaluación}
+\label{ssec:proc}
+
+El trabajo se organiza en siete etapas, de las cuales las primeras presentan avances parciales o completos: (1) despliegue del laboratorio y verificación de las fuentes, los agentes, Vulnerability Detection y SCA; (2) implementación de los conectores de consulta, junto con el desarrollo pendiente del normalizador y la integración del inventario; (3) prototipo del motor de scoring y pruebas unitarias, con integración sobre datos reales todavía pendiente; (4) implementación de recomendaciones, revisión humana y reportes; (5) construcción de un banco de escenarios controlados con etiquetas de referencia; (6) evaluación experimental; y (7) discusión y conclusiones sustentadas en los resultados medidos.
+
+La evaluación comparará la ordenación nativa de Wazuh, con bandas fijas de \texttt{rule.level} y CVSS declaradas de antemano, con la prioridad del agente, sobre los mismos hallazgos y las mismas referencias. Se calcularán precisión, \emph{recall} y F1 por clase, matrices de confusión, correlación de rangos, cobertura de vulnerabilidades críticas en las dos clases más altas y sensibilidad a los pesos. Se medirán por separado el tiempo medio de detección (MTTD), que corresponde a Wazuh, y el tiempo de triage, que es el que el agente puede reducir.
+
+Dado que el agente no modifica lo que Wazuh detecta, no se hipotetiza un aumento de la detección. La tasa de sobre-priorización —hallazgos de referencia <<Informativo>> clasificados como <<Atender pronto>> o superior— se reportará con esa definición explícita. Las métricas se calcularán sobre registros de prueba separados de los utilizados para calibrar pesos o entrenar modelos.
+
+En consecuencia, el estado actual corresponde a una implementación preliminar de la infraestructura de monitoreo, los conectores y el prototipo de puntuación. La integración completa del agente y su evaluación experimental constituyen las siguientes etapas del proyecto.

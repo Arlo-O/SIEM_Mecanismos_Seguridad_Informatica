@@ -1,0 +1,40 @@
+flowchart LR
+    subgraph L1[1. Laboratorio LAN virtualizada]
+        FW[Firewall lab]
+        SRV[Servidor lab]
+        WS[Estaciones de trabajo]
+    end
+    subgraph L2[2. Wazuh]
+        AG[Agentes Wazuh]
+        MGR[Gestor: reglas, Vulnerability Detection, SCA]
+        IDXN[(Indexador)]
+    end
+    subgraph L3[3. Interfaces de consulta]
+        SA[API del servidor :55000]
+        IA[API del indexador :9200]
+    end
+    subgraph L4[4. Agente de priorización]
+        ING[Ingesta y normalización]
+        CTX[Contexto del activo]
+        SC[Scoring y clasificación]
+        PERS[(Persistencia local)]
+    end
+    subgraph L5[5. Salidas]
+        REC[5A. Recomendaciones]
+        REP[5B. Reportes por activo]
+        HUM[Revisión humana]
+    end
+    FW -->|syslog| MGR
+    SRV --> AG
+    WS --> AG
+    AG --> MGR
+    MGR --> IDXN
+    MGR --> SA
+    IDXN --> IA
+    SA --> ING
+    IA --> ING
+    ING --> CTX --> SC --> PERS
+    INV[(assets.csv)] --> CTX
+    SC --> REC --> HUM
+    SC --> REP --> HUM
+    HUM --> PERS

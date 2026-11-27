@@ -1,0 +1,18 @@
+digraph G {
+  rankdir=TB; nodesep=0.25; ranksep=0.28; dpi=200;
+  node [shape=box, style="rounded,filled", fillcolor="#EAF1FB", color="#2F5597", fontname="Helvetica", fontsize=11, margin="0.15,0.07"];
+  edge [color="#2F5597", arrowsize=0.7];
+  A [label="Fuentes de seguridad en la LAN"];
+  B [label="Wazuh"];
+  C [label="Consulta de alertas y hallazgos\n(API del servidor + API del indexador)"];
+  D [label="Normalización, validación y deduplicación"];
+  E [label="Asociación con el inventario de activos"];
+  F [label="Extracción de factores"];
+  G [label="Motor de scoring"];
+  H [label="Clasificación por prioridad"];
+  I [label="Recomendaciones\nde respuesta"];
+  J [label="Reporte de vulnerabilidades\ny SCA por activo"];
+  K [label="Revisión humana", fillcolor="#FFF2CC", color="#BF9000"];
+  L [label="Registro de decisiones y resultados", fillcolor="#E2F0D9", color="#548235"];
+  A->B->C->D->E->F->G->H; H->I; H->J; I->K; J->K; K->L;
+}
